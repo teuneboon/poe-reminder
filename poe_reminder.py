@@ -77,6 +77,11 @@ class Reminders:
             self.save()
             log(f"added reminder: {text!r} ({len(self.items)} pending)")
 
+    def extend(self, items):
+        self.items.extend(items)
+        self.save()
+        log(f"re-queued {len(items)} reminder(s) ({len(self.items)} pending)")
+
     def pop_all(self):
         items, self.items = self.items, []
         self.save()
@@ -195,18 +200,30 @@ class Daemon:
         items = self.reminders.pop_all()
         log(f"hideout entered, firing {len(items)} reminder(s)")
         body = "\n".join(f"• {t}" for t in items)
-        notify("PoE Reminder", body)
+        self.notify("PoE Reminder", body, items)
 
+    def notify(self, summary, body, items):
+        # With --action, notify-send stays running until the notification closes and
+        # prints the key of the clicked action.
+        try:
+            proc = Gio.Subprocess.new(
+                ["notify-send", "--app-name=PoE Reminder", "--urgency=critical",
+                 "--icon=appointment-soon", "--action=snooze=Snooze", summary, body],
+                Gio.SubprocessFlags.STDOUT_PIPE,
+            )
+        except GLib.Error as e:
+            log(f"notify-send failed: {e.message}")
+            self.reminders.extend(items)  # don't lose them
+            return
+        proc.communicate_utf8_async(None, None, self.on_notify_done, items)
 
-def notify(summary, body):
-    try:
-        Gio.Subprocess.new(
-            ["notify-send", "--app-name=PoE Reminder", "--urgency=critical",
-             "--icon=appointment-soon", summary, body],
-            Gio.SubprocessFlags.NONE,
-        )
-    except GLib.Error as e:
-        log(f"notify-send failed: {e.message}")
+    def on_notify_done(self, proc, result, items):
+        try:
+            _ok, out, _err = proc.communicate_utf8_finish(result)
+        except GLib.Error:
+            return
+        if out and out.strip() == "snooze":
+            self.reminders.extend(items)
 
 
 def client(cmd, args):
