@@ -1,5 +1,8 @@
 {
-    "log_file": "~/.local/share/Steam/steamapps/common/Path of Exile/logs/Client.txt",
+    "log_files": [
+        "~/.local/share/Steam/steamapps/common/Path of Exile/logs/Client.txt",
+        "~/.local/share/Steam/steamapps/common/Path of Exile 2/logs/Client.txt"
+    ],
     "poll_ms": 500,
-    "trigger_regex": "You have entered .*\\bHideout\\b"
+    "trigger_regex": "\\] Generating level \\d+ area \"Hideout"
 }

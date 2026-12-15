@@ -1,5 +1,5 @@
 [Unit]
-Description=PoE Reminder - hideout reminders for Path of Exile
+Description=PoE Reminder - hideout reminders for Path of Exile 1 & 2
 PartOf=graphical-session.target
 After=graphical-session.target
 

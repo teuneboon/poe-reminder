@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""PoE Reminder - one-shot reminders that fire the next time you enter a hideout.
+"""PoE Reminder - one-shot reminders that fire the next time you enter a hideout
+in Path of Exile or Path of Exile 2.
 
 Run without arguments to start the daemon. Client commands (talk to the daemon over D-Bus):
     poe_reminder.py prompt        show the input popup
@@ -32,7 +33,9 @@ def load_config():
 
 
 CONFIG = load_config()
-LOG_FILE = Path(CONFIG["log_file"]).expanduser()
+# "log_file" (single path) is still accepted from older config.json files.
+LOG_FILES = list(dict.fromkeys(
+    Path(p).expanduser() for p in CONFIG.get("log_files", []) + [CONFIG.get("log_file")] if p))
 STATE_FILE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "poe-reminder/reminders.json"
 POLL_MS = int(CONFIG["poll_ms"])
 TRIGGER = re.compile(CONFIG["trigger_regex"], re.IGNORECASE)
@@ -136,13 +139,20 @@ class Daemon:
     def __init__(self):
         self.reminders = Reminders()
         self.dialog_open = False
-        self.tailer = LogTailer(LOG_FILE, self.on_line)
-        GLib.timeout_add(POLL_MS, self.tailer.poll)
+        self.tailers = [LogTailer(p, self.on_line) for p in LOG_FILES]
+        GLib.timeout_add(POLL_MS, self.poll)
         node = Gio.DBusNodeInfo.new_for_xml(IFACE_XML)
         self.iface = node.interfaces[0]
         Gio.bus_own_name(Gio.BusType.SESSION, BUS_NAME, Gio.BusNameOwnerFlags.NONE,
                          self.on_bus, None, self.on_name_lost)
-        log(f"watching {LOG_FILE}; {len(self.reminders.items)} reminder(s) pending")
+        for p in LOG_FILES:
+            log(f"watching {p}")
+        log(f"{len(self.reminders.items)} reminder(s) pending")
+
+    def poll(self):
+        for t in self.tailers:
+            t.poll()
+        return True  # keep GLib timeout alive
 
     # --- D-Bus -------------------------------------------------------------
     def on_bus(self, conn, _name):
